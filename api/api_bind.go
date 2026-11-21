@@ -770,6 +770,7 @@ func BindV1(e *echo.Echo, _myDice *dice.DiceManager) {
 	e.GET(prefix+"/official-qq/media-images", officialQQMediaImagesGet)
 	e.POST(prefix+"/official-qq/media-images", officialQQMediaImagesUpload)
 	e.DELETE(prefix+"/official-qq/media-images/:imageId", officialQQMediaImagesDelete)
+	e.GET(prefix+"/official-qq/media-images/:imageId/thumb", officialQQMediaImagesThumb)
 
 	e.GET(prefix+"/store/backend/list", storeBackendList)
 	e.POST(prefix+"/store/backend/add", storeAddBackend)

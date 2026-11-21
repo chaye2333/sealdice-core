@@ -27,7 +27,7 @@ const api = vi.hoisted(() => {
   const make = (
     imageId: string,
     fileName: string,
-    extra: { width?: number; height?: number; previewUrl?: string } = {}
+    extra: { width?: number; height?: number; previewUrl?: string; hasThumb?: boolean } = {}
   ) => ({
     imageId,
     url: `qqbot-media://image/v1/${imageId}`,
@@ -37,12 +37,15 @@ const api = vi.hoisted(() => {
     ...extra,
   });
   const images = [
+    // 新上传的图：本地有缩略图
     make('img1', 'kline.png', {
       width: 800,
       height: 400,
       previewUrl: 'https://example.myqcloud.com/a.png',
+      hasThumb: true,
     }),
-    make('img2', 'banner.jpg'),
+    // 老图片：没有本地缩略图，只能回退平台临时链接
+    make('img2', 'banner.jpg', { previewUrl: 'https://example.myqcloud.com/b.png' }),
   ];
   return {
     fetchOfficialQQMediaImages: vi.fn(async () => ({
@@ -57,6 +60,8 @@ const api = vi.hoisted(() => {
       endpointId: 'ep1',
     })),
     deleteOfficialQQMediaImage: vi.fn(async () => {}),
+    officialQQMediaThumbURL: (imageId: string, endpointId: string, token: string) =>
+      `/sd-api/official-qq/media-images/${imageId}/thumb?endpointId=${endpointId}&token=${token}`,
   };
 });
 vi.mock('@/api/officialQQMedia', () => api);
@@ -136,4 +141,35 @@ it('没有图片时给出空状态', async () => {
   mountPage();
   await vi.waitFor(() => expect(api.fetchOfficialQQMediaImages).toHaveBeenCalled());
   await vi.waitFor(() => expect(wrapper!.text()).toContain('还没有上传图片'));
+});
+
+it('预览优先用后端本地缩略图；没有缩略图的老图片才回退平台临时链接', async () => {
+  mountPage();
+  await vi.waitFor(() => expect(wrapper!.findAll('.md-image-item')).toHaveLength(2));
+
+  const srcs = wrapper!.findAll('.md-image-thumb img').map(img => img.attributes('src') ?? '');
+  expect(srcs).toHaveLength(2);
+  // 平台的 preview_url 会过期，必须优先用本地缩略图
+  expect(srcs[0]).toContain('/official-qq/media-images/img1/thumb?');
+  expect(srcs[0]).not.toContain('myqcloud.com');
+  // 老图片没有本地副本，仍走平台链接的代理
+  expect(srcs[1]).toContain('/sd-api/chat-console/media?url=');
+});
+
+it('预览加载失败时逐级回退，最后退回占位图标而不是裂图', async () => {
+  mountPage();
+  await vi.waitFor(() => expect(wrapper!.findAll('.md-image-thumb img')).toHaveLength(2));
+
+  const firstThumb = () => wrapper!.findAll('.md-image-thumb img')[0]!;
+  // 本地缩略图坏了：退回平台临时预览链接
+  await firstThumb().trigger('error');
+  await nextTick();
+  expect(firstThumb().attributes('src')).toContain('/sd-api/chat-console/media?url=');
+
+  // 平台链接也失效（预签名过期就是这种情况）：不再留裂图，显示占位图标
+  await firstThumb().trigger('error');
+  await nextTick();
+  const thumb = wrapper!.findAll('.md-image-thumb')[0]!;
+  expect(thumb.find('img').exists()).toBe(false);
+  expect(thumb.find('.md-image-thumb-fallback').exists()).toBe(true);
 });

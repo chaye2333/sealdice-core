@@ -19,6 +19,10 @@
           限制：单张 ≤ 10MB，仅 png / jpeg / gif / webp；图片在 90 天内被消息引用会自动续期；
           删除图片可以释放额度。本页上传时会自动补上图片宽高。
         </n-text>
+        <n-text depth="3">
+          预览用的是上传时留在本机的缩略图；本次改动之前上传的图片没有本地副本，
+          会显示占位图标（不影响引用），重新上传即可恢复预览。
+        </n-text>
       </n-flex>
     </n-card>
 
@@ -88,6 +92,7 @@
                 :alt="item.fileName"
                 loading="lazy"
                 @load="onThumbLoad(item, $event)"
+                @error="onThumbError(item, $event)"
               />
               <i-tabler-photo v-else class="md-image-thumb-fallback" />
             </div>
@@ -142,6 +147,7 @@ import { useTestMode } from '@/features/testMode/state';
 import {
   deleteOfficialQQMediaImage,
   fetchOfficialQQMediaImages,
+  officialQQMediaThumbURL,
   uploadOfficialQQMediaImage,
   type OfficialQQMediaBot,
   type OfficialQQMediaImage,
@@ -169,6 +175,8 @@ const errorText = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
 /** 平台不返回宽高时，用缩略图加载后的 naturalWidth/Height 兜底。 */
 const measured = reactive<Record<string, { width: number; height: number }>>({});
+/** 加载失败过的图源（键为 "imageId:thumb" / "imageId:preview"），失败后不再重试。 */
+const failedSources = reactive<Record<string, boolean>>({});
 
 const limit = IMAGE_LIMIT;
 
@@ -194,9 +202,28 @@ function formatTs(ts: number | undefined): string {
   return ts ? dayjs.unix(ts).format('YYYY-MM-DD HH:mm') : '—';
 }
 
+/**
+ * 预览图地址：优先用后端本地缩略图，其次才用平台的临时预览链接。
+ *
+ * 平台的 `preview_url` 是短时效 COS 预签名直链，上传一两天后过期，界面就全是裂图；
+ * 本地缩略图是上传时后端留的副本，不受影响。老图片（没有缩略图）仍回退到平台链接，
+ * 加载失败就退回占位图标，不留裂图。
+ */
 function previewSrc(item: OfficialQQMediaImage): string {
-  if (!item.previewUrl) return '';
-  return chatConsoleMediaURL(item.previewUrl, token.value);
+  const { imageId } = item;
+  if (item.hasThumb && !failedSources[`${imageId}:thumb`]) {
+    return officialQQMediaThumbURL(imageId, endpointId.value, token.value);
+  }
+  if (item.previewUrl && !failedSources[`${imageId}:preview`]) {
+    return chatConsoleMediaURL(item.previewUrl, token.value);
+  }
+  return '';
+}
+
+function onThumbError(item: OfficialQQMediaImage, event: Event) {
+  const target = event.target as HTMLImageElement | null;
+  const src = target?.currentSrc || target?.src || '';
+  failedSources[`${item.imageId}:${src.includes('/thumb?') ? 'thumb' : 'preview'}`] = true;
 }
 
 function effectiveSize(item: OfficialQQMediaImage): { width: number; height: number } {
@@ -214,6 +241,8 @@ function onThumbLoad(item: OfficialQQMediaImage, event: Event) {
   if (item.width && item.height) return;
   const el = event.target as HTMLImageElement | null;
   if (!el || !el.naturalWidth || !el.naturalHeight) return;
+  // 本地缩略图是缩过的，量出来的尺寸不是原图尺寸，不能拿来拼宽高
+  if ((el.currentSrc || el.src).includes('/thumb?')) return;
   measured[item.imageId] = { width: el.naturalWidth, height: el.naturalHeight };
 }
 

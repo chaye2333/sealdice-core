@@ -21,10 +21,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	_ "image/gif"
-	_ "image/jpeg"
+	"image/jpeg"
 	_ "image/png"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,11 +38,19 @@ import (
 	"sync"
 	"time"
 
+	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
 // 官方限制：单张图片不超过 10MB，只支持 png / jpeg / gif / webp。
 const officialQQMediaImageMaxBytes = 10 << 20
+
+// officialQQMediaThumbMaxEdge 是本地缩略图的最长边。
+//
+// 平台给的 preview_url 是 COS 预签名直链，短时效（实测一天左右就失效），
+// 而列表接口返回的就是上传时那一条，过期后界面上全是裂图。所以上传时
+// 在本地留一份缩略图，列表用它预览，不再依赖平台的临时链接。
+const officialQQMediaThumbMaxEdge = 480
 
 // OfficialQQMediaImage 是一张已上传的 Markdown 图片素材。
 // PreviewURL 是平台给的短时效预览地址，只用于界面展示，不要持久化。
@@ -52,6 +63,8 @@ type OfficialQQMediaImage struct {
 	CreatedAt  int64  `json:"createdAt,omitempty"`
 	ExpiresAt  int64  `json:"expiresAt,omitempty"`
 	PreviewURL string `json:"previewUrl,omitempty"`
+	// HasThumb 表示本地存了缩略图（上传时留的副本），界面优先用它预览。
+	HasThumb bool `json:"hasThumb,omitempty"`
 }
 
 type OfficialQQMediaImageList struct {
@@ -301,6 +314,7 @@ func (pa *PlatformAdapterOfficialQQ) UploadOfficialQQMediaImage(fileName string,
 		officialQQMediaMetaKey(pa.AppID, image.ImageID),
 		officialQQMediaImageMeta{Width: width, Height: height},
 	)
+	image.HasThumb = pa.saveOfficialQQMediaThumb(image.ImageID, data)
 	return image, nil
 }
 
@@ -358,6 +372,7 @@ func (pa *PlatformAdapterOfficialQQ) ListOfficialQQMediaImages(cursor string) (*
 			image.Width = meta.Width
 			image.Height = meta.Height
 		}
+		image.HasThumb = pa.OfficialQQMediaThumbPath(item.ImageID) != ""
 		list.Images = append(list.Images, image)
 	}
 	return list, nil
@@ -381,6 +396,7 @@ func (pa *PlatformAdapterOfficialQQ) DeleteOfficialQQMediaImage(imageID string) 
 		return err
 	}
 	officialQQMediaMetaDelete(pa.officialQQMediaMetaPath(), officialQQMediaMetaKey(pa.AppID, imageID))
+	pa.deleteOfficialQQMediaThumb(imageID)
 	return nil
 }
 
@@ -444,4 +460,124 @@ func TranslateOfficialQQMediaImageError(err error) string {
 		return "引用链接无效，或不属于当前机器人"
 	}
 	return msg
+}
+
+// officialQQMediaSafeSegment 把 AppID / imageID 收敛成安全的单层文件名片段。
+// 平台给的 image_id 形如 102083127_3f9a1c4b7d2e8065，这里只保守放行常见字符，
+// 避免任何拼接出来的路径跑出数据目录。
+func officialQQMediaSafeSegment(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range raw {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// officialQQMediaThumbDir 是缩略图目录：<dataDir>/official-qq-media-thumbs/<appID>/。
+func (pa *PlatformAdapterOfficialQQ) officialQQMediaThumbDir() string {
+	if pa == nil || pa.EndPoint == nil || pa.EndPoint.Session == nil || pa.EndPoint.Session.Parent == nil {
+		return ""
+	}
+	dataDir := strings.TrimSpace(pa.EndPoint.Session.Parent.BaseConfig.DataDir)
+	appID := officialQQMediaSafeSegment(pa.AppID)
+	if dataDir == "" || appID == "" {
+		return ""
+	}
+	return filepath.Join(dataDir, "official-qq-media-thumbs", appID)
+}
+
+// OfficialQQMediaThumbPath 返回某张图的本地缩略图路径，没有就返回空串。
+func (pa *PlatformAdapterOfficialQQ) OfficialQQMediaThumbPath(imageID string) string {
+	dir := pa.officialQQMediaThumbDir()
+	name := officialQQMediaSafeSegment(imageID)
+	if dir == "" || name == "" {
+		return ""
+	}
+	fileName := filepath.Join(dir, name+".jpg")
+	info, err := os.Stat(fileName)
+	if err != nil || info.IsDir() || info.Size() == 0 {
+		return ""
+	}
+	return fileName
+}
+
+// saveOfficialQQMediaThumb 把上传的图片缩成缩略图存到 data 目录。
+// 失败只返回 false，不影响上传结果——预览是锦上添花，不能拖垮上传。
+func (pa *PlatformAdapterOfficialQQ) saveOfficialQQMediaThumb(imageID string, data []byte) bool {
+	dir := pa.officialQQMediaThumbDir()
+	name := officialQQMediaSafeSegment(imageID)
+	if dir == "" || name == "" {
+		return false
+	}
+	thumb, ok := officialQQMediaThumbnail(data)
+	if !ok {
+		return false
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	target := filepath.Join(dir, name+".jpg")
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, thumb, 0o600); err != nil {
+		return false
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return false
+	}
+	return true
+}
+
+func (pa *PlatformAdapterOfficialQQ) deleteOfficialQQMediaThumb(imageID string) {
+	dir := pa.officialQQMediaThumbDir()
+	name := officialQQMediaSafeSegment(imageID)
+	if dir == "" || name == "" {
+		return
+	}
+	_ = os.Remove(filepath.Join(dir, name+".jpg"))
+}
+
+// officialQQMediaThumbnail 把任意支持的格式缩成 JPEG 缩略图（最长边 480，白底）。
+// 动图只取第一帧：预览图只需要能认出是哪一张。
+func officialQQMediaThumbnail(data []byte) ([]byte, bool) {
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, false
+	}
+	bounds := src.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, false
+	}
+
+	scale := 1.0
+	if width > officialQQMediaThumbMaxEdge || height > officialQQMediaThumbMaxEdge {
+		edge := float64(officialQQMediaThumbMaxEdge)
+		if width >= height {
+			scale = edge / float64(width)
+		} else {
+			scale = edge / float64(height)
+		}
+	}
+	thumbWidth := max(int(math.Round(float64(width)*scale)), 1)
+	thumbHeight := max(int(math.Round(float64(height)*scale)), 1)
+
+	dst := image.NewRGBA(image.Rect(0, 0, thumbWidth, thumbHeight))
+	// 透明 PNG / WebP 转 JPEG 会变黑底，先铺一层白
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 82}); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
 }

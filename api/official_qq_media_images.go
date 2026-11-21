@@ -8,6 +8,11 @@ package api
 //	GET    /sd-api/official-qq/media-images?endpointId=&cursor=
 //	POST   /sd-api/official-qq/media-images   (multipart: file, endpointId)
 //	DELETE /sd-api/official-qq/media-images/:imageId?endpointId=
+//	GET    /sd-api/official-qq/media-images/:imageId/thumb?endpointId=
+//
+// 「thumb」是上传时留在 data 目录的缩略图。平台给的 preview_url 是短时效 COS
+// 预签名直链（实测一天左右失效），而列表接口返回的仍是上传时那一条，直接拿它
+// 当 <img> 源，过两天整页都是裂图，所以预览走本地缩略图。
 
 import (
 	"io"
@@ -159,6 +164,31 @@ func officialQQMediaImagesUpload(c echo.Context) error {
 		return Error(&c, dice.TranslateOfficialQQMediaImageError(err), Response{})
 	}
 	return Success(&c, Response{"image": image, "endpointId": officialQQMediaEndpointID(pa)})
+}
+
+// officialQQMediaImagesThumb 返回上传时留在本地的缩略图。
+func officialQQMediaImagesThumb(c echo.Context) error {
+	if !doAuth(c) {
+		return c.NoContent(http.StatusForbidden)
+	}
+	pa := officialQQMediaFindAdapter(strings.TrimSpace(c.QueryParam("endpointId")))
+	if pa == nil {
+		return c.NoContent(http.StatusNotFound)
+	}
+	imageID := strings.TrimSpace(c.Param("imageId"))
+	if imageID == "" {
+		return c.NoContent(http.StatusBadRequest)
+	}
+	file := pa.OfficialQQMediaThumbPath(imageID)
+	if file == "" {
+		return c.NoContent(http.StatusNotFound)
+	}
+
+	respHeader := c.Response().Header()
+	respHeader.Set("Content-Type", "image/jpeg")
+	respHeader.Set("Cache-Control", "private, max-age=86400")
+	respHeader.Set("X-Content-Type-Options", "nosniff")
+	return c.File(file)
 }
 
 // officialQQMediaImagesDelete 删除图片，释放配额。

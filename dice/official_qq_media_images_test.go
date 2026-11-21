@@ -312,3 +312,112 @@ func TestTranslateOfficialQQMediaImageError(t *testing.T) {
 		t.Fatalf("nil err -> %q", got)
 	}
 }
+
+func TestOfficialQQMediaSafeSegment(t *testing.T) {
+	cases := map[string]string{
+		"102083127_3f9a1c4b7d2e8065": "102083127_3f9a1c4b7d2e8065",
+		"a-b_c":                      "a-b_c",
+		// 路径分隔符 / 空白 / 冒号一律丢弃，避免拼出数据目录之外的路径
+		"../a/../b": "ab",
+		"a b:c\\d":  "abcd",
+		"":          "",
+	}
+	for raw, want := range cases {
+		if got := officialQQMediaSafeSegment(raw); got != want {
+			t.Errorf("officialQQMediaSafeSegment(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestOfficialQQMediaThumbnail(t *testing.T) {
+	// 大图按最长边缩放，宽高比保持
+	thumb, ok := officialQQMediaThumbnail(testPNG(t, 800, 400))
+	if !ok {
+		t.Fatal("缩略图生成失败")
+	}
+	img, format, err := image.Decode(bytes.NewReader(thumb))
+	if err != nil || format != "jpeg" {
+		t.Fatalf("缩略图应为 jpeg: format=%q err=%v", format, err)
+	}
+	if bounds := img.Bounds(); bounds.Dx() != officialQQMediaThumbMaxEdge || bounds.Dy() != 240 {
+		t.Fatalf("缩略图尺寸 = %dx%d，期望 480x240", bounds.Dx(), bounds.Dy())
+	}
+
+	// 小图不放大
+	if small, ok := officialQQMediaThumbnail(testPNG(t, 100, 50)); !ok {
+		t.Fatal("小图缩略图生成失败")
+	} else if img, _, err := image.Decode(bytes.NewReader(small)); err != nil {
+		t.Fatalf("小图缩略图无法解码: %v", err)
+	} else if bounds := img.Bounds(); bounds.Dx() != 100 || bounds.Dy() != 50 {
+		t.Fatalf("小图不应放大，实际 %dx%d", bounds.Dx(), bounds.Dy())
+	}
+
+	// 竖图按高度缩放
+	if tall, ok := officialQQMediaThumbnail(testPNG(t, 400, 900)); !ok {
+		t.Fatal("竖图缩略图生成失败")
+	} else if img, _, err := image.Decode(bytes.NewReader(tall)); err != nil {
+		t.Fatalf("竖图缩略图无法解码: %v", err)
+	} else if bounds := img.Bounds(); bounds.Dy() != officialQQMediaThumbMaxEdge {
+		t.Fatalf("竖图高度 = %d，期望 %d", bounds.Dy(), officialQQMediaThumbMaxEdge)
+	}
+
+	if _, ok := officialQQMediaThumbnail([]byte("not an image")); ok {
+		t.Fatal("非图片内容不应生成缩略图")
+	}
+}
+
+func TestOfficialQQMediaThumbLifecycle(t *testing.T) {
+	fake, base := newMediaFakeAPI(t)
+	pa, d := newMediaTestAdapter(t, base)
+
+	uploaded, err := pa.UploadOfficialQQMediaImage("kline.png", testPNG(t, 800, 400))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	if !uploaded.HasThumb {
+		t.Fatal("上传成功后应在本地留一份缩略图")
+	}
+	thumbPath := pa.OfficialQQMediaThumbPath(uploaded.ImageID)
+	if thumbPath == "" {
+		t.Fatal("找不到落盘的缩略图")
+	}
+	wantDir := filepath.Join(d.BaseConfig.DataDir, "official-qq-media-thumbs", pa.AppID)
+	if filepath.Dir(thumbPath) != wantDir {
+		t.Fatalf("缩略图目录 = %q，期望 %q", filepath.Dir(thumbPath), wantDir)
+	}
+	raw, err := os.ReadFile(thumbPath)
+	if err != nil {
+		t.Fatalf("读缩略图: %v", err)
+	}
+	if img, format, derr := image.Decode(bytes.NewReader(raw)); derr != nil || format != "jpeg" {
+		t.Fatalf("缩略图内容异常: format=%q err=%v", format, derr)
+	} else if bounds := img.Bounds(); bounds.Dx() != officialQQMediaThumbMaxEdge {
+		t.Fatalf("缩略图宽度 = %d", bounds.Dx())
+	}
+
+	// 列表里要能标出「本地有缩略图」，前端据此优先用它
+	list, err := pa.ListOfficialQQMediaImages("")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list.Images) != 1 || !list.Images[0].HasThumb {
+		t.Fatalf("列表未标出本地缩略图: %+v", list.Images)
+	}
+
+	// 删除图片要顺手删掉本地副本，避免 data 目录越攒越大
+	if err := pa.DeleteOfficialQQMediaImage(uploaded.ImageID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if got := pa.OfficialQQMediaThumbPath(uploaded.ImageID); got != "" {
+		t.Fatalf("删除后缩略图仍存在: %q", got)
+	}
+	if _, statErr := os.Stat(thumbPath); !os.IsNotExist(statErr) {
+		t.Fatalf("删除后缩略图文件应被移除，stat err=%v", statErr)
+	}
+	fake.mu.Lock()
+	deleted := append([]string(nil), fake.deleted...)
+	fake.mu.Unlock()
+	if len(deleted) != 1 {
+		t.Fatalf("远端删除请求数量 = %d", len(deleted))
+	}
+}
