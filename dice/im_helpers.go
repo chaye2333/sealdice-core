@@ -510,6 +510,10 @@ func replyGroupRawNoCheck(ctx *MsgContext, msg *Message, text string, flag strin
 	// 放在这里统一处理，任何规则系统（含未来新增的扩展）都自动生效。
 	// 哪些指令不挂状态栏由模板标记决定（例如 .sc 不挂），见 officialQQFinalReplyTmplKeys。
 	text = withOfficialQQCharacterStatusBar(ctx, text)
+	// 按钮只有 QQ 官方机器人能渲染，其它平台把 [按键:...] 标记剥掉，免得露在正文里
+	if !isOfficialQQEndpoint(ctx.EndPoint) {
+		text = stripOfficialQQButtons(text)
+	}
 	if lenWithoutBase64(text) > 15000 {
 		text = "要发送的文本过长"
 	}
@@ -595,6 +599,10 @@ func replyPersonRawNoCheck(ctx *MsgContext, msg *Message, text string, flag stri
 	}
 	// 暗骰（.rh 等）的结果是私聊发送的，同样需要状态栏
 	text = withOfficialQQCharacterStatusBar(ctx, text)
+	// 按钮只有 QQ 官方机器人能渲染，其它平台把 [按键:...] 标记剥掉，免得露在正文里
+	if !isOfficialQQEndpoint(ctx.EndPoint) {
+		text = stripOfficialQQButtons(text)
+	}
 	if lenWithoutBase64(text) > 15000 {
 		text = "要发送的文本过长"
 	}

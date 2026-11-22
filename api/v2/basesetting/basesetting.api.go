@@ -171,6 +171,7 @@ func (s *Service) buildValue() BaseSettingValueResp {
 		// fork 新增
 		OfficialQQRequestTimeoutSec:     s.dice.Config.OfficialQQRequestTimeoutSec,
 		OfficialQQChunkedUploadEnable:   s.dice.Config.OfficialQQChunkedUploadEnable,
+		OfficialQQButtonEnable:          s.dice.Config.OfficialQQButtonEnable,
 		IdentityBindEnable:              s.dice.Config.IdentityBindEnable,
 		IdentityBindUseVerificationCode: s.dice.Config.IdentityBindUseVerificationCode,
 		IdentityBindPreferEmailCode:     s.dice.Config.IdentityBindPreferEmailCode,
@@ -228,6 +229,7 @@ func (s *Service) applyPatch(patch BaseSettingPatch) error {
 	// fork 新增
 	setIfProvided(&config.OfficialQQRequestTimeoutSec, patch.OfficialQQRequestTimeoutSec)
 	setIfProvided(&config.OfficialQQChunkedUploadEnable, patch.OfficialQQChunkedUploadEnable)
+	setIfProvided(&config.OfficialQQButtonEnable, patch.OfficialQQButtonEnable)
 	setIfProvided(&config.IdentityBindEnable, patch.IdentityBindEnable)
 	setIfProvided(&config.IdentityBindUseVerificationCode, patch.IdentityBindUseVerificationCode)
 	setIfProvided(&config.IdentityBindPreferEmailCode, patch.IdentityBindPreferEmailCode)

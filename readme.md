@@ -193,9 +193,29 @@ powershell -File scripts\build-windows.ps1
 | `officialQQUseMarkdown` | `false` | **虚拟角色状态栏与聊天控制台的 @ 需要它**（状态栏靠 markdown 渲染，@ 靠 msg_type=2 才会被解析） |
 | `officialQQRequestTimeoutSec` | `60` | 官方 QQ 请求超时（5~600） |
 | `officialQQChunkedUploadEnable` | `false` | 本地文件分片上传（**发文件必走，保留文件名**；图片/语音 ≥1MB 才走） |
+| `officialQQButtonEnable` | `true` | 解析自定义文案里的 `[按键:...]` 标记，发消息按钮（需同时开 `officialQQUseMarkdown`；其它平台自动剥掉标记） |
 | `logMultiBotDedupWindowSec` | `5` | **建议保持 5**：调大并不能跨 bot 去重，只会把同一人窗口内的重复正文并成一条 |
 | `censorMaskEnable` | `false` | 出站掩码：骰子发出的文本命中敏感词时替换成等长口口（帮助文档不计数，其它出站照常计数） |
 | `censorMaskChar` | `口` | 掩码字符，最多 4 个字符 |
+
+## 文案按钮（QQ 官方机器人）
+
+在自定义文案里独占一行写标记，就会变成那一条消息底下的按钮（点击 = 自动发「@机器人 指令」）：
+
+```text
+{$t玩家} 的「侦查」检定结果为 (1)=1/50 成功
+[按键:重投=.r 侦查|暗骰=.ra 侦查]
+[按键:查看帮助=.help|规则=.help coc]
+```
+
+- 一个 `[按键:...]` = **一行**按钮，`|` 分按钮，第一个 `=` 分「按钮文字」和「点击后发送的指令」；
+- 官方限制：一条消息 5 行 × 每行 5 个，按钮文字 10 字符（汉字算 2），超了会截断并记日志；
+- 必须开 `officialQQUseMarkdown`（官方只在 Markdown 消息上渲染按钮），否则按纯文本发送；
+- 标记独占一行时整行摘除，不会留空行；写在一页文字的**最后**，按钮会跟着这一页走；
+- 只有官方 QQ 端点有按钮，OneBot 等平台会把标记剥掉（不会漏出方括号）；
+- 单聊点一下就发送，群里平台只支持"填入输入框"，需要用户自己按发送。
+
+---
 
 帮助文档图片化的 7 个键不在 `serve.yaml`，而在 `data/helpdoc/help_config.yaml`
 （管理界面 → 帮助文档 里改）：`imageRenderEnable`、`imageRenderMinLength`、
@@ -208,6 +228,25 @@ powershell -File scripts\build-windows.ps1
 已删除的历史配置项：`identityBindQuestionCount`、`identityBindKeepQuiz`、
 `identityBindFailCooldownSec`、`identityBindUseEmailCode`（答题路径与邮箱开关都已取消；
 残留的旧键会被静默忽略）。
+
+## 文案按钮（QQ 官方机器人）
+
+在自定义文案里独占一行写标记，就会变成那一条消息底下的按钮（点击 = 自动发「@机器人 指令」）：
+
+```text
+{$t玩家} 的「侦查」检定结果为 (1)=1/50 成功
+[按键:重投=.r 侦查|暗骰=.ra 侦查]
+[按键:查看帮助=.help|规则=.help coc]
+```
+
+- 一个 `[按键:...]` = **一行**按钮，`|` 分按钮，第一个 `=` 分「按钮文字」和「点击后发送的指令」；
+- 官方限制：一条消息 5 行 × 每行 5 个，按钮文字 10 字符（汉字算 2），超了会截断并记日志；
+- 必须开 `officialQQUseMarkdown`（官方只在 Markdown 消息上渲染按钮），否则按纯文本发送；
+- 标记独占一行时整行摘除，不会留空行；写在一页文字的**最后**，按钮会跟着这一页走；
+- 只有官方 QQ 端点有按钮，OneBot 等平台会把标记剥掉（不会漏出方括号）；
+- 单聊点一下就发送，群里平台只支持"填入输入框"，需要用户自己按发送。
+
+---
 
 ## 管理界面：两套 UI 的现状
 

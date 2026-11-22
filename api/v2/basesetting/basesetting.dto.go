@@ -26,9 +26,10 @@ type BaseSettingValueResp struct {
 	QQEnablePoke             bool     `json:"QQEnablePoke"`
 	OfficialQQFileSendBase64 bool     `json:"officialQQFileSendBase64"`
 	OfficialQQUseMarkdown    bool     `json:"officialQQUseMarkdown"`
-	// fork 新增：官方 QQ 请求超时与分片上传
+	// fork 新增：官方 QQ 请求超时、分片上传与消息按钮
 	OfficialQQRequestTimeoutSec   int64 `json:"officialQQRequestTimeoutSec"`
 	OfficialQQChunkedUploadEnable bool  `json:"officialQQChunkedUploadEnable"`
+	OfficialQQButtonEnable        bool  `json:"officialQQButtonEnable"`
 	// fork 新增：身份与日志绑定（QQ 官方 ↔ 旧 QQ 号/旧群）
 	IdentityBindEnable              bool  `json:"identityBindEnable"`
 	IdentityBindUseVerificationCode bool  `json:"identityBindUseVerificationCode"`
@@ -90,6 +91,7 @@ type BaseSettingPatch struct {
 	// fork 新增（同上）
 	OfficialQQRequestTimeoutSec     *int64                               `json:"officialQQRequestTimeoutSec,omitempty"`
 	OfficialQQChunkedUploadEnable   *bool                                `json:"officialQQChunkedUploadEnable,omitempty"`
+	OfficialQQButtonEnable          *bool                                `json:"officialQQButtonEnable,omitempty"`
 	IdentityBindEnable              *bool                                `json:"identityBindEnable,omitempty"`
 	IdentityBindUseVerificationCode *bool                                `json:"identityBindUseVerificationCode,omitempty"`
 	IdentityBindPreferEmailCode     *bool                                `json:"identityBindPreferEmailCode,omitempty"`

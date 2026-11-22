@@ -1991,12 +1991,21 @@ func (pa *PlatformAdapterOfficialQQ) finalizeMessageToCreate(toCreate *dto.Messa
 	}
 
 	useMarkdown := pa.EndPoint.Session.Parent.Config.OfficialQQUseMarkdown
+	// 按钮只能挂在文本 / Markdown 消息上。若这一页以富媒体结尾（msg_type=7），
+	// 硬挂键盘没有文档保证，宁可放弃按钮也不要让整条消息被平台拒收。
+	attachKeyboard := isFinal && keyboardObj != nil
+	if attachKeyboard && toCreate.MsgType == 7 {
+		attachKeyboard = false
+		pa.officialQQWarnf(
+			"official qq 这一条消息以富媒体结尾，按钮无法挂载已忽略；把 [按键:...] 写在该页最后一段文字之后即可")
+	}
+
 	if useMarkdown && toCreate.MsgType != 7 {
 		toCreate.MsgType = 2
 		toCreate.Markdown = &dto.Markdown{
 			Content: content,
 		}
-		if isFinal && keyboardObj != nil {
+		if attachKeyboard {
 			toCreate.Keyboard = keyboardObj
 		}
 	} else {
@@ -2004,7 +2013,7 @@ func (pa *PlatformAdapterOfficialQQ) finalizeMessageToCreate(toCreate *dto.Messa
 		if toCreate.MsgType != 7 {
 			toCreate.MsgType = 0
 		}
-		if isFinal && keyboardObj != nil {
+		if attachKeyboard {
 			toCreate.Keyboard = keyboardObj
 		}
 	}
@@ -2023,6 +2032,10 @@ func (pa *PlatformAdapterOfficialQQ) prepareMediaMessage(file *message.FileEleme
 }
 
 func (pa *PlatformAdapterOfficialQQ) sendQQGuildDirectMsgRaw(ctx *MsgContext, rowMsgID string, guildID, channelID string, text string, keyboardObj *keyboard.MessageKeyboard) (*dto.Message, error) {
+	// 频道私信同上
+	text, buttons := pa.takeOfficialQQButtons(text, false)
+	keyboardObj = mergeOfficialQQKeyboards(buttons, keyboardObj)
+
 	qctx := context.Background()
 	elems := message.ConvertStringMessage(text)
 	var (
@@ -2141,6 +2154,10 @@ func (pa *PlatformAdapterOfficialQQ) uploadGroupMedia(qctx context.Context, grou
 
 // sendC2CMsgRaw 发送单聊消息（使用msg_id被动回复）
 func (pa *PlatformAdapterOfficialQQ) sendC2CMsgRaw(ctx *MsgContext, rowMsgID, userOpenID string, text string, keyboardObj *keyboard.MessageKeyboard) (*dto.Message, error) {
+	// 文案里的 [按键:...] 标记在这里变成键盘；单聊可以 enter=true（点一下直接发送）
+	text, buttons := pa.takeOfficialQQButtons(text, true)
+	keyboardObj = mergeOfficialQQKeyboards(buttons, keyboardObj)
+
 	qctx := context.Background()
 	elems := message.ConvertStringMessage(text)
 	var (
@@ -2551,6 +2568,10 @@ func (pa *PlatformAdapterOfficialQQ) SendToGroup(ctx *MsgContext, uid string, te
 }
 
 func (pa *PlatformAdapterOfficialQQ) sendQQGroupMsgRaw(ctx *MsgContext, rowMsgID, groupID string, text string, keyboardObj *keyboard.MessageKeyboard) (*dto.Message, error) {
+	// 文案里的 [按键:...] 标记在这里变成键盘；群聊不支持"点击直接发送"，交给用户按发送
+	text, buttons := pa.takeOfficialQQButtons(text, false)
+	keyboardObj = mergeOfficialQQKeyboards(buttons, keyboardObj)
+
 	qctx := context.Background()
 	elems := message.ConvertStringMessage(text)
 	var (
@@ -2657,6 +2678,10 @@ func (pa *PlatformAdapterOfficialQQ) sendQQGroupMsgRaw(ctx *MsgContext, rowMsgID
 }
 
 func (pa *PlatformAdapterOfficialQQ) sendQQChannelMsgRaw(ctx *MsgContext, rowMsgID, channelID string, text string, keyboardObj *keyboard.MessageKeyboard) (*dto.Message, error) {
+	// 频道同样支持按钮，但不支持"点击直接发送"
+	text, buttons := pa.takeOfficialQQButtons(text, false)
+	keyboardObj = mergeOfficialQQKeyboards(buttons, keyboardObj)
+
 	qctx := context.Background()
 	elems := message.ConvertStringMessage(text)
 	var (

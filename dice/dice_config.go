@@ -276,6 +276,10 @@ type BaseConfig struct {
 	// 发文件（file_type=4 文件卡片）时**一定**走这条路，不看体积；图片/语音这类
 	// 不显示文件名、且小于 1MB 的仍走 base64，省掉四次往返。
 	OfficialQQChunkedUploadEnable bool `json:"officialQQChunkedUploadEnable" yaml:"officialQQChunkedUploadEnable"`
+	// OfficialQQButtonEnable 是否解析自定义文案里的 [按键:...] 标记，把消息按钮发出去。
+	// 默认开启；按钮只有 QQ 官方机器人能渲染，其它平台会在发送层把标记剥掉。
+	// 需要同时开启 officialQQUseMarkdown（官方只在 Markdown 消息上渲染按钮）。
+	OfficialQQButtonEnable bool `json:"officialQQButtonEnable" yaml:"officialQQButtonEnable"`
 
 	// IdentityBindEnable 是否允许用户使用 .bind 系列指令，把 QQ 官方机器人的身份
 	// 绑定回迁移前的旧账号（例如 NapCat 时代的 QQ:12345）。

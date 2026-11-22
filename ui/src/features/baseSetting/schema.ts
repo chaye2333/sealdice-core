@@ -412,6 +412,16 @@ export const baseSettingSchema = normalizeBaseSettingSchema({
                 hint: '开启后，本地文件通过分片上传发送，可以保留原文件名；关闭时走 file_data，腾讯侧文件名会变成「未命名」。',
               }
             ),
+            field(
+              'officialqq-button-enable',
+              'officialQQButtonEnable',
+              '文案按钮',
+              'boolean',
+              ['官方QQ', '按钮', '文案'],
+              {
+                hint: '解析自定义文案里的 [按键:文字=指令|文字=指令] 标记，把消息按钮发出去（需要同时开启「使用 Markdown」）。其它平台会自动剥掉标记。',
+              }
+            ),
           ],
         },
         {

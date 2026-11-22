@@ -249,9 +249,10 @@ it('基础设置只提交实际变更的字段', () => {
     QQEnablePoke: false,
     officialQQFileSendBase64: false,
     officialQQUseMarkdown: false,
-    // fork 新增的设置项（官方 QQ 超时/分片上传、身份绑定、日志去重窗口）
+    // fork 新增的设置项（官方 QQ 超时/分片上传/文案按钮、身份绑定、日志去重窗口）
     officialQQRequestTimeoutSec: 60,
     officialQQChunkedUploadEnable: false,
+    officialQQButtonEnable: true,
     identityBindEnable: false,
     identityBindUseVerificationCode: true,
     identityBindPreferEmailCode: false,
