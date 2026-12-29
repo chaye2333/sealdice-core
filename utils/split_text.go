@@ -67,15 +67,40 @@ func findCQCodeRange(s string, pos int) (int, int) {
 	return -1, -1
 }
 
-// adjustSplitPointForCQCode 调整切分点以避免切断 CQ 码
+// mdLinkPattern 匹配 Markdown 的链接 / 图片语法：![alt](url) 与 [text](url)。
+//
+// 切分时不能切在中间：官方 QQ 的 Markdown 图片引用形如
+// `![说明 #宽px #高px](qqbot-media://image/v1/<token>)`，切断了就既渲染不出来，
+// 平台也不再把它算作"引用"（图片的 90 天有效期靠引用续期）。
+var mdLinkPattern = regexp.MustCompile(`!?\[[^\]\n]*\]\([^)\n]*\)`)
+
+// findMarkdownLinkRange 查找包含指定位置的 Markdown 链接范围。
+// 返回 (start, end)，pos 不在任何链接内时返回 (-1, -1)。
+func findMarkdownLinkRange(s string, pos int) (int, int) {
+	// 统计位置时按 rune 计数会麻烦，这里直接按字节（pos 来自 findSplitPoint，就是字节下标）。
+	for _, m := range mdLinkPattern.FindAllStringIndex(s, -1) {
+		if m[0] > pos {
+			break
+		}
+		if pos >= m[0] && pos <= m[1] {
+			return m[0], m[1]
+		}
+	}
+	return -1, -1
+}
+
+// adjustSplitPointForCQCode 调整切分点以避免切断 CQ 码或 Markdown 链接
 // 返回安全的切分位置
 func adjustSplitPointForCQCode(s string, pos int) int {
 	start, _ := findCQCodeRange(s, pos)
 	if start == -1 {
-		return pos // 不在 CQ 码内，原位置安全
+		start, _ = findMarkdownLinkRange(s, pos)
+	}
+	if start == -1 {
+		return pos // 不在 CQ 码 / Markdown 链接内，原位置安全
 	}
 	if start == 0 {
-		return 0 // CQ 码从开头开始
+		return 0 // 从开头开始，不能把整条消息变成空
 	}
 	return start
 }

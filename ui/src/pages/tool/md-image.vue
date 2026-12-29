@@ -105,7 +105,7 @@
                 上传 {{ formatTs(item.createdAt) }}
               </n-text>
               <n-text depth="3" class="md-image-meta">
-                有效期至 {{ formatTs(item.expiresAt) }}
+                有效期至 {{ formatTs(item.expiresAt) }}{{ expiryText(item.expiresAt) }}
               </n-text>
               <n-flex size="small" :wrap="false">
                 <n-button size="tiny" secondary @click="copyMarkdown(item)">复制 Markdown</n-button>
@@ -224,6 +224,19 @@ function onThumbError(item: OfficialQQMediaImage, event: Event) {
   const target = event.target as HTMLImageElement | null;
   const src = target?.currentSrc || target?.src || '';
   failedSources[`${item.imageId}:${src.includes('/thumb?') ? 'thumb' : 'preview'}`] = true;
+}
+
+/**
+ * 剩余有效期提示。平台按「最后一次被消息引用 + 90 天」算过期时间（每次成功引用都会顺延），
+ * 这里只把剩余天数标出来，方便在快过期前重新上传或引用一次；数字以接口返回的 expiresAt 为准。
+ */
+function expiryText(ts: number | undefined): string {
+  if (!ts) return '';
+  const end = dayjs.unix(ts);
+  if (!end.isAfter(dayjs())) return '（已过期）';
+  const days = end.diff(dayjs(), 'day');
+  if (days < 1) return '（不足 1 天）';
+  return `（剩 ${days} 天）`;
 }
 
 function effectiveSize(item: OfficialQQMediaImage): { width: number; height: number } {

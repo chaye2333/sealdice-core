@@ -328,3 +328,39 @@ func truncateStr(s string, maxLen int) string {
 	}
 	return s[:maxLen] + "..."
 }
+
+func TestSplitLongText_MarkdownLinkProtection(t *testing.T) {
+	// 官方 QQ 的 Markdown 图片引用：被切断就渲染不出来，平台也不再算作“引用”（90 天有效期不会续期）
+	longToken := strings.Repeat("A", 200)
+	image := "![xufu-book #450px #450px](qqbot-media://image/v1/" + longToken + ")"
+	text := "前面一段文字" + image + "后面一段文字"
+
+	splits := SplitLongText(text, 60, "")
+	joined := strings.Join(splits, "")
+	if !strings.Contains(joined, image) {
+		t.Fatalf("Markdown 图片被切断: %v", splits)
+	}
+	for _, sp := range splits {
+		if strings.Contains(sp, "qqbot-media://") {
+			if !strings.Contains(sp, "]("+"qqbot-media://image/v1/"+longToken+")") && !strings.Contains(sp, image) {
+				t.Fatalf("包含被切断的引用: %q", sp)
+			}
+		}
+	}
+
+	// 普通 Markdown 链接同样不能被切断
+	link := "[官网](https://example.com/" + strings.Repeat("b", 120) + ")"
+	if got := strings.Join(SplitLongText("看看"+link+"吧", 30, ""), ""); !strings.Contains(got, link) {
+		t.Fatalf("Markdown 链接被切断: %v", got)
+	}
+
+	// findMarkdownLinkRange：位置在链接内返回范围，外面返回 -1
+	pos := strings.Index(text, "qqbot-media")
+	start, end := findMarkdownLinkRange(text, pos)
+	if start < 0 || end < 0 || start > pos || end < pos {
+		t.Fatalf("findMarkdownLinkRange = (%d, %d)，pos=%d", start, end, pos)
+	}
+	if s, e := findMarkdownLinkRange("普通文本没有链接", 3); s != -1 || e != -1 {
+		t.Fatalf("无链接应返回 -1: (%d, %d)", s, e)
+	}
+}
