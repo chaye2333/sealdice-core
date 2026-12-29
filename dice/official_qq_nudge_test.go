@@ -155,7 +155,8 @@ func TestOfficialQQNudgePassiveID(t *testing.T) {
 		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
 	}
 	// 两者都没有时都不设，调用方会退回主动消息
-	if msgID, eventID := officialQQNudgePassiveID(nil, nil); msgID != "" || eventID != "" {
+	msgID, eventID = officialQQNudgePassiveID(nil, nil)
+	if msgID != "" || eventID != "" {
 		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
 	}
 	// 空白 id 不算有效消息 id，仍退回 event_id
