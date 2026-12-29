@@ -1132,6 +1132,10 @@ func (pa *PlatformAdapterOfficialQQ) GroupAtMessageReceive(event *dto.WSPayload,
 	if data.Author != nil {
 		memberOpenID = data.Author.MemberOpenID
 	}
+	// 戳一戳是 message_type=104 的消息变体，单独走戳一戳流程，不当指令执行
+	if pa.officialQQNudgeReceive(event, msg, (*dto.Message)(data), chatConsoleKindGroup, data.GroupOpenID, memberOpenID, false) {
+		return nil
+	}
 	pa.recordChatConsoleInbound(msg, (*dto.Message)(data), chatConsoleKindGroup, data.GroupOpenID, memberOpenID, false, event)
 	s.Execute(pa.EndPoint, msg, false)
 	return nil
@@ -1189,6 +1193,9 @@ func (pa *PlatformAdapterOfficialQQ) GroupMessageReceive(event *dto.WSPayload, d
 	if data.Author != nil {
 		memberOpenID = data.Author.MemberOpenID
 	}
+	if pa.officialQQNudgeReceive(event, msg, (*dto.Message)(data), chatConsoleKindGroup, data.GroupOpenID, memberOpenID, true) {
+		return nil
+	}
 	pa.recordChatConsoleInbound(msg, (*dto.Message)(data), chatConsoleKindGroup, data.GroupOpenID, memberOpenID, true, event)
 	s.Execute(pa.EndPoint, msg, false)
 	return nil
@@ -1242,6 +1249,14 @@ func (pa *PlatformAdapterOfficialQQ) C2CMessageReceiveFromEvent(payload *dto.WSP
 	log.Debugf("official qq: 收到单聊消息: %v", data)
 
 	msg := pa.c2cMsgToStdMsg(data)
+	userOpenID := ""
+	if data.Author != nil {
+		userOpenID = data.Author.UserOpenID
+	}
+	// 戳一戳同样是 message_type=104 的消息变体
+	if pa.officialQQNudgeReceive(payload, msg, (*dto.Message)(data), chatConsoleKindC2C, userOpenID, userOpenID, false) {
+		return nil
+	}
 	if data.Author != nil {
 		pa.recordChatConsoleInbound(msg, (*dto.Message)(data), chatConsoleKindC2C, data.Author.UserOpenID, data.Author.UserOpenID, false, payload)
 	}

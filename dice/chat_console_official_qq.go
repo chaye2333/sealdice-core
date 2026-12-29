@@ -116,6 +116,7 @@ const (
 	chatConsoleMsgTypeParts  = 101
 	chatConsoleMsgTypeRecord = 102
 	chatConsoleMsgTypeQuote  = 103
+	chatConsoleMsgTypeNudge  = 104 // 戳一戳
 )
 
 // chatConsoleInboundText 把官方消息补成"人能看懂"的样子：
@@ -130,6 +131,17 @@ func chatConsoleInboundText(base string, payload *dto.Message, event *dto.WSPayl
 	}
 
 	var blocks []string
+	if payload.MessageType == chatConsoleMsgTypeNudge {
+		// 戳一戳：正文通常已经是「小华戳了戳你」，没有就补一个标记，别让这一行空白
+		head := "[戳一戳]"
+		if text == "" {
+			return head
+		}
+		if !strings.HasPrefix(text, head) {
+			return head + " " + text
+		}
+		return text
+	}
 	if payload.MessageType == chatConsoleMsgTypeArk {
 		if card := chatConsoleArkText(payload.ARKData, text); card != "" {
 			blocks = append(blocks, card)
