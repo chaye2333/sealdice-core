@@ -142,3 +142,25 @@ func TestChatConsoleNudgeText(t *testing.T) {
 		t.Fatalf("已带标记时不应重复，实际 %q", got)
 	}
 }
+
+func TestOfficialQQNudgePassiveID(t *testing.T) {
+	// 消息事件优先用 d.id（被动回复的 msg_id）
+	msgID, eventID := officialQQNudgePassiveID(&dto.Message{ID: "ROBOT1.0_x"}, &dto.WSPayload{})
+	if msgID != "ROBOT1.0_x" || eventID != "" {
+		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
+	}
+	// 没有 d.id 才退回事件最外层的 id
+	msgID, eventID = officialQQNudgePassiveID(&dto.Message{}, &dto.WSPayload{WSPayloadBase: dto.WSPayloadBase{EventID: "EV1"}})
+	if msgID != "" || eventID != "EV1" {
+		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
+	}
+	// 两者都没有时都不设，调用方会退回主动消息
+	if msgID, eventID := officialQQNudgePassiveID(nil, nil); msgID != "" || eventID != "" {
+		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
+	}
+	// 空白 id 不算有效消息 id，仍退回 event_id
+	msgID, eventID = officialQQNudgePassiveID(&dto.Message{ID: "   "}, &dto.WSPayload{WSPayloadBase: dto.WSPayloadBase{EventID: "EV2"}})
+	if msgID != "" || eventID != "EV2" {
+		t.Fatalf("msgID=%q eventID=%q", msgID, eventID)
+	}
+}
